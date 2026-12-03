@@ -1,9 +1,68 @@
-; Paleta escolhida pelo o grupo --paleta: uma cor por linha, "#RRGGBB nome"
-#000000 preto
-#FFFFFF branco
-#FF0000 vermelho
-#00FF00 verde
-#0000FF azul
-#FFFF00 amarelo
-#00FFFF ciano
-#FF00FF magenta
+// 1. (Fácil) Mapeamento para paleta limitada
+// Substitui cada cor pela cor mais próxima (distância euclidiana em RGB) da paleta do grupo.
+// Uso: ./build/paleta [imagem]
+#include "comum.hpp"
+#include <cfloat>
+#include <climits>
+
+// Paleta do grupo "Serra da Estrela" (12 cores), em ordem BGR (azul, verde, vermelho)
+const std::vector<cv::Vec3b> PALETA = {
+    { 20,  16,  16},  // preto       #101014
+    { 82,  74,  74},  // granito     #4A4A52
+    {166, 154, 154},  // neblina     #9A9AA6
+    {240, 244, 244},  // neve        #F4F4F0
+    {107,  58,  31},  // azul-noite  #1F3A6B
+    {233, 169,  93},  // azul-ceu    #5DA9E9
+    { 58, 107,  46},  // pinheiro    #2E6B3A
+    { 82, 193, 140},  // prado       #8CC152
+    { 42,  74, 122},  // terra       #7A4A2A
+    { 65, 164, 217},  // ocre        #D9A441
+    { 43,  57, 192},  // vermelho    #C0392B
+    {179, 140, 217}   // urze        #D98CB3
+};
+
+// ---------------- Versão OpenCV ----------------
+cv::Mat paletaOpenCV(const cv::Mat& img) {
+    cv::Mat imgF;
+    img.convertTo(imgF, CV_32FC3);                               // float: evita overflow
+    cv::Mat menorDist(img.size(), CV_32F, cv::Scalar(FLT_MAX));  // menor distância até agora
+    cv::Mat resultado(img.size(), CV_8UC3);
+
+    for (const cv::Vec3b& cor : PALETA) {
+        cv::Mat diff, dist;
+        cv::subtract(imgF, cv::Scalar(cor[0], cor[1], cor[2]), diff);  // diferença por canal
+        diff = diff.mul(diff);                                          // ao quadrado
+        cv::transform(diff, dist, cv::Matx13f(1, 1, 1));                // soma B+G+R
+        cv::Mat mascara = dist < menorDist;                             // onde esta cor é melhor
+        dist.copyTo(menorDist, mascara);
+        resultado.setTo(cv::Scalar(cor[0], cor[1], cor[2]), mascara);
+    }
+    return resultado;
+}
+
+// ---------------- Versão manual ----------------
+cv::Mat paletaManual(const cv::Mat& img) {
+    cv::Mat resultado(img.rows, img.cols, CV_8UC3);
+    for (int y = 0; y < img.rows; y++) {
+        for (int x = 0; x < img.cols; x++) {
+            cv::Vec3b p = img.at<cv::Vec3b>(y, x);
+            int melhor = 0, menorDist = INT_MAX;
+            for (int k = 0; k < (int)PALETA.size(); k++) {
+                int db = p[0] - PALETA[k][0];
+                int dg = p[1] - PALETA[k][1];
+                int dr = p[2] - PALETA[k][2];
+                int dist = db * db + dg * dg + dr * dr;   // distância ao quadrado
+                if (dist < menorDist) { menorDist = dist; melhor = k; }
+            }
+            resultado.at<cv::Vec3b>(y, x) = PALETA[melhor];
+        }
+    }
+    return resultado;
+}
+
+int main(int argc, char** argv) {
+    cv::Mat img = lerImagem(argc, argv);
+    mostrarResultados("paleta", "12 cores Serra da Estrela, distancia RGB",
+                      img, paletaOpenCV(img), paletaManual(img));
+    return 0;
+}
